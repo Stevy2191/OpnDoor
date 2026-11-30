@@ -190,20 +190,6 @@ def schedule_doors(session: Session, ids: list[int]) -> dict[int, list[str]]:
     return out
 
 
-def doors_opened_by_hand(session: Session, doors: list[Door]) -> list[dict]:
-    """[{door, held, until}] for doors unlocked right now with Unlock now or Keep unlocked (not by a schedule)."""
-    ids = {d.id: d for d in doors}
-    now = utcnow()
-    out = []
-    for st in session.exec(select(DoorState).where(DoorState.mode == "unlock")).all():
-        if st.door_id not in ids or not st.until or st.until <= now or not st.schedule_id:
-            continue
-        sched = session.get(Schedule, st.schedule_id)
-        if sched and sched.source == "quick":
-            out.append({"door": ids[st.door_id], "held": st.until - now > engine.HOLD_AFTER, "until": st.until})
-    return sorted(out, key=lambda r: r["door"].name.lower())
-
-
 def visible_schedules(session: Session, user: User) -> list[Schedule]:
     if user.is_admin:
         return list(session.exec(select(Schedule).where(Schedule.status == "")).all())
@@ -816,8 +802,7 @@ def schedules_list(request: Request, view: str = "", week: str = "", month: str 
         return {"s": x, "o": o, "doors": namer(ids), "ndoors": len(ids), "feed": feeds.get(x.feed_id),
                 "editable": can_edit(session, user, x, sd[x.id])}
 
-    by_hand = doors_opened_by_hand(session, doors)
-    ctx = dict(view=view, q=q, type=type, building=building, past=past, types=SCHEDULE_TYPES, by_hand=by_hand,
+    ctx = dict(view=view, q=q, type=type, building=building, past=past, types=SCHEDULE_TYPES,
                building_opts=[(b, namer.buildings[b]) for b in buildings], total=len(scheds))
     hmaps = engine.door_holiday_maps(session, doors)
 
