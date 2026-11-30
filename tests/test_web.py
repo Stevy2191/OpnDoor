@@ -353,8 +353,7 @@ def test_keep_unlocked_is_not_a_schedule(client, fake):
     engine.reconcile()
     week = client.get("/schedules?view=week").text
     assert "Kept unlocked by" not in week and "Unlock now by" not in week
-    assert "Opened by hand right now" in week and "kept unlocked until someone sets it back" in week
-    assert "Side Door" in week and "Front Entrance" in week
+    assert "Opened by hand" not in week  # it's on Home (Right now) and the Doors page, not here
     assert "Kept unlocked by" not in client.get("/schedules?view=list").text
     assert "navbadge" not in week  # no "2 unlocked" in the sidebar
     home = client.get("/").text
