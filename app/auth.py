@@ -99,16 +99,10 @@ def person_site_ids(session: Session, person: User) -> set[int]:
 
 
 def can_manage_person(session: Session, manager: User, person: User) -> bool:
-    """Admins manage everyone. Site admins manage door operators who work at their sites
-    (or who have no access anywhere yet)."""
+    """Only admins add, change and delete people (only the main admin changes the main admin)."""
     if person.is_owner:
-        return manager.id == person.id  # only the main admin changes the main admin
-    if manager.is_admin:
-        return True
-    if not manager.is_site_admin or person.is_admin or person.is_site_admin:
-        return False
-    theirs = person_site_ids(session, person)
-    return not theirs or bool(theirs & managed_site_ids(session, manager))
+        return manager.id == person.id
+    return manager.is_admin
 
 
 def fully_managed(session: Session, manager: User, person: User) -> bool:

@@ -16,6 +16,7 @@ from .auth import (AdminRequired, LoginRequired, allowed_door_ids, can_manage_pe
 from .db import get_session, session_scope
 from .models import (AuditLog, Building, CalendarFeed, CalendarRule, Door, DoorState, Schedule,
                      ScheduleDoor, Site, User, UserDoor, UserSite, utcnow)
+from .models import AlertRule, Report
 from .schedules import (EVENT_TYPES, WEEKDAYS, describe_kind, describe_repeat, event_icon, event_name,
                         expand, holiday_changes, now_local, series_last_date, to_local, weekdays_of)
 
@@ -1251,7 +1252,7 @@ def door_page(request: Request, door_id: str, user: User = Depends(require_user)
     return render(request, "door.html", user, door=door, site=site, days=days, rows=rows,
                   openings=recent_for_door(session, door), unifi=unifi_status(session, door),
                   cams=cams, cam_error=cam_error, protect_on=protect.enabled(site),
-                  can_history=user.is_manager and door.site_id in managed_site_ids(session, user),
+                  can_history=user.is_admin,
                   history=audit.for_door(session, door.id), audit_mod=audit,
                   status=door_status(session, [door]).get(door.id, {}))
 
@@ -1284,7 +1285,7 @@ COMMON_TZ = ["America/New_York", "America/Chicago", "America/Denver", "America/P
 
 
 @router.get("/sites")
-def sites_page(request: Request, user: User = Depends(require_manager), session: Session = Depends(get_session)):
+def sites_page(request: Request, user: User = Depends(require_admin), session: Session = Depends(get_session)):
     return render(request, "sites.html", user, summaries=site_summaries(session, user, managed_site_ids(session, user)))
 
 
@@ -1605,7 +1606,7 @@ def people_for(session: Session, manager: User) -> list[User]:
 
 
 @router.get("/users")
-def users_page(request: Request, user: User = Depends(require_manager), session: Session = Depends(get_session)):
+def users_page(request: Request, user: User = Depends(require_admin), session: Session = Depends(get_session)):
     managed = managed_site_ids(session, user)
     names = {d.id: (d.name, d.site_id) for d in session.exec(select(Door)).all()}
     site_names = {x.id: x.name for x in session.exec(select(Site)).all()}
@@ -1640,7 +1641,7 @@ def sso_redirect(request: Request) -> str:
 
 @router.get("/users/{uid}")
 @router.get("/users/new")
-def user_form(request: Request, uid: Optional[int] = None, user: User = Depends(require_manager),
+def user_form(request: Request, uid: Optional[int] = None, user: User = Depends(require_admin),
               session: Session = Depends(get_session)):
     target = session.get(User, uid) if uid else None
     if uid and (not target or not can_manage_person(session, user, target)):
@@ -1663,7 +1664,7 @@ def user_form(request: Request, uid: Optional[int] = None, user: User = Depends(
 
 
 @router.post("/users/unifi-check")
-def users_unifi_check(request: Request, user: User = Depends(require_manager), session: Session = Depends(get_session)):
+def users_unifi_check(request: Request, user: User = Depends(require_admin), session: Session = Depends(get_session)):
     from . import access
     access.sync(session)
     session.commit()
@@ -1678,7 +1679,7 @@ def user_save(request: Request, uid: Optional[int] = None, name: str = Form(""),
               username: str = Form(""), door_source: str = Form("opndoor"), start_page: str = Form(""),
               home_site: str = Form("-"),
               active: bool = Form(False), door_ids: list[str] = Form([]), site_ids: list[int] = Form([]),
-              user: User = Depends(require_manager), session: Session = Depends(get_session)):
+              user: User = Depends(require_admin), session: Session = Depends(get_session)):
     email = email.strip().lower()
     back = f"/users/{uid}" if uid else "/users/new"
     managed = managed_site_ids(session, user)
@@ -1791,6 +1792,40 @@ def user_save(request: Request, uid: Optional[int] = None, name: str = Form(""),
         session.add(target)
     session.commit()
     flash(request, f"Saved {target.display}.")
+    return redirect("/users")
+
+
+@router.post("/users/{uid}/delete")
+def user_delete(request: Request, uid: int, user: User = Depends(require_admin), session: Session = Depends(get_session)):
+    """Delete a person for good. What they made (schedules, holidays, passes...) stays, just without their name on
+    it; History keeps their name as it was. Admins only; not yourself, not the main admin."""
+    target = session.get(User, uid)
+    if not target:
+        return redirect("/users")
+    if target.id == user.id or target.is_owner:
+        flash(request, "You can't delete yourself or the main admin.", "error")
+        return redirect(f"/users/{uid}")
+    name, role, sites = target.display, target.role_name, person_site_ids(session, target)
+    from sqlmodel import SQLModel
+    for table in SQLModel.metadata.sorted_tables:
+        for col in table.columns:
+            if not any(fk.column.table.name == "user" and fk.column.name == "id" for fk in col.foreign_keys):
+                continue
+            if col.primary_key:  # their door, site and UniFi access rows
+                session.exec(table.delete().where(col == uid))
+            else:  # created_by, updated_by, host_id...: keep the row, drop the link
+                session.exec(table.update().where(col == uid).values({col.name: None}))
+    for model in (AlertRule, Report):  # no longer emailed
+        for r in session.exec(select(model)).all():
+            ids = [x for x in (r.user_ids or "").split(",") if x and x != str(uid)]
+            if ",".join(ids) != (r.user_ids or ""):
+                r.user_ids = ",".join(ids)
+                session.add(r)
+    session.delete(target)
+    audit.record(session, "user.delete", f"{user.display} deleted {name} ({role})", user=user,
+                 site_ids=sorted(sites) or None)
+    session.commit()
+    flash(request, f"Deleted {name}.")
     return redirect("/users")
 
 

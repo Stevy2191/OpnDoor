@@ -38,76 +38,84 @@ def world(client):
 def test_site_admin_sees_only_their_site(world):
     c = world
     assert "2:demo-front" in c.get("/doors").text and "1:demo-front" not in c.get("/doors").text
-    for path in ["/users", "/calendars", "/history"]:
+    for path in ["/calendars", "/holidays", "/alerts", "/reports", "/screens"]:
         assert c.get(path).status_code == 200, path
-    sites = c.get("/sites").text  # site admins see their own sites (buildings), nothing else
-    assert "North Campus" in sites and "Demo site" not in sites and "+ Add a site" not in sites
-    assert "isn" in c.get("/sites/1", follow_redirects=True).text  # another site: not available
+    nav = c.get("/").text
+    assert "Site admin" in nav
+    for link in ['href="/alerts"', 'href="/reports"', 'href="/screens"', 'href="/holidays"', 'href="/calendars"']:
+        assert link in nav, link
+    for link in ['href="/users"', 'href="/sites"', 'href="/devices"', 'href="/settings"', 'href="/history"']:
+        assert link not in nav, link
+
+
+def test_site_admin_cannot_manage_people_sites_devices_or_history(world):
+    c = world
+    for path in ["/users", "/users/new", "/users/3", "/unifi-people", "/sites", "/devices",
+                 "/history", "/history.csv", "/settings"]:
+        assert c.get(path, follow_redirects=False).status_code == 403, path
+    assert add(c, "Sneaky", "sneaky@example.com", role="operator", site_ids=["2"]).status_code == 403
+    assert c.post("/users/3/delete").status_code == 403
+    # their own site's page is only buildings and floor plans; no console settings, no other sites
     page = c.get("/sites/2").text
     assert "Buildings" in page and "Console connection" not in page
     assert c.post("/sites/2", data={"name": "x", "host": "demo", "timezone": "UTC"}).status_code == 403
-    nav = c.get("/").text
-    assert 'href="/users"' in nav and 'href="/sites"' in nav and "Site admin" in nav
+    assert "isn" in c.get("/sites/1", follow_redirects=True).text
+    # the Emergency button for their site still works
+    r = c.post("/emergency", data={"mode": "lockdown", "site_ids": ["2"], "confirm": "lockdown"}, follow_redirects=True)
+    assert r.status_code == 200
+    # reports: no change history, people or devices
+    kinds = c.get("/reports/new").text
+    assert "Door activity" in kinds and "Change history" not in kinds and "People and roles" not in kinds
+    assert c.get("/reports/download/changes", follow_redirects=False).status_code in (302, 303)
+    form = c.get("/reports/new/summary").text
+    assert 'value="changes"' not in form and 'value="devices"' not in form and 'value="activity"' in form
 
 
-def test_site_admin_people_list_and_limits(world):
+def test_site_admin_alerts_are_their_own(world):
+    from sqlmodel import select
+    from app.db import session_scope
+    from app.models import AlertRule, User
     c = world
-    people = c.get("/users").text
-    assert "Nora North" in people and "Bo Both" in people
-    assert "Dan Demo" not in people  # only works at the other site
-    assert "Ada Admin" not in people
-    assert "+ other sites" in people  # Bo also works elsewhere, without naming the site
-    assert "Demo site" not in people
-    # can't open admins, other site admins, or other sites' people
-    assert "Only an admin" in c.get("/users/1", follow_redirects=True).text
-    assert "Only an admin" in c.get("/users/4", follow_redirects=True).text  # Dan
+    with session_scope() as s:
+        sid = s.exec(select(User).where(User.email == "sid@example.com")).one().id
+        nora = s.exec(select(User).where(User.email == "nora@example.com")).one().id
+        s.add(AlertRule(name="Admin's alert", kind="held_open", site_id=2, created_by=1, user_ids="1"))
+        s.commit()
+    form = c.get("/alerts/new").text
+    assert "Sid Siteadmin" in form and "Nora North" not in form  # only themselves to send to
+    c.post("/alerts/save", data={"kind": "held_open", "name": "My alert", "site_id": "2",
+                                 "users": [str(sid), str(nora)], "minutes": "10"})
+    page = c.get("/alerts").text
+    assert "My alert" in page and "Admin's alert" not in page  # an admin's alert at their site isn't theirs
+    with session_scope() as s:
+        assert s.exec(select(AlertRule).where(AlertRule.name == "My alert")).one().user_ids == str(sid)
 
 
-def test_site_admin_adds_operator_only_and_cannot_grant_other_sites(world):
+def test_admin_deletes_a_person(world):
+    from sqlmodel import select
+    from app.db import session_scope
+    from app.models import AuditLog, Schedule, User, UserSite
     c = world
-    r = add(c, "Eve", "eve@example.com", role="admin", site_ids=["1", "2"], door_ids=["1:demo-hall"])
-    assert "Saved Eve" in r.text
+    login(c, "nora@example.com")
+    c.post("/schedules", data={"mode": "unlock", "label": "Nora's event", "door_ids": ["2:demo-front"],
+                               "day": "2030-01-02", "start": "09:00", "end": "10:00"})
     login(c, "ada@example.com")
-    people = c.get("/users").text
-    row = people[people.index("<strong>Eve<"):people.index("<strong>Eve<") + 600]
-    assert "Door operator" in row and "All doors at North Campus" in row
-    assert "Demo site" not in row and "Fellowship Hall" not in row
-
-
-def test_partial_edit_keeps_access_at_other_sites(world):
-    c = world
-    bo = c.get("/users/5").text
-    assert "also works at other sites" in bo and "readonly" in bo
-    # site admin removes Bo's North door; Bo keeps the Demo site door, name can't change
-    c.post("/users/5", data={"name": "Hacked", "email": "bo@example.com", "role": "operator", "signin": "password"})
+    with session_scope() as s:
+        nora = s.exec(select(User).where(User.email == "nora@example.com")).one().id
+    assert "Delete Nora North" in c.get(f"/users/{nora}").text
+    r = c.post(f"/users/{nora}/delete", follow_redirects=True)
+    assert "Deleted Nora North" in r.text and "Nora North" not in c.get("/users").text
+    with session_scope() as s:
+        assert s.get(User, nora) is None
+        assert not s.exec(select(UserSite).where(UserSite.user_id == nora)).all()
+        ev = s.exec(select(Schedule).where(Schedule.label == "Nora's event")).one()
+        assert ev.created_by is None  # what they made stays
+        assert s.exec(select(AuditLog).where(AuditLog.action == "user.delete")).one()
+    assert login(c, "nora@example.com").url.path == "/login"  # can't sign in any more
+    # not yourself, not the main admin
     login(c, "ada@example.com")
-    people = c.get("/users").text
-    row = people[people.index("Bo Both"):people.index("Bo Both") + 600]
-    assert "Side Door" in row and "Hacked" not in people
-
-
-def test_existing_operator_from_other_site_gets_access_added(world):
-    c = world
-    add(c, "Dan Demo", "dan@example.com", role="operator", door_ids=["2:demo-hall"])
-    login(c, "ada@example.com")
-    people = c.get("/users").text
-    row = people[people.index("Dan Demo"):people.index("Dan Demo") + 700]
-    assert "Front Entrance" in row and "Fellowship Hall" in row
-
-
-def test_site_admin_history_is_scoped(world):
-    c = world
-    login(c, "ada@example.com")
-    c.post("/schedules", data={"label": "Demo-site party", "door_ids": ["1:demo-hall"], "day": "2030-01-01",
-                               "start": "10:00", "end": "11:00"})
-    c.post("/schedules", data={"label": "North picnic", "door_ids": ["2:demo-hall"], "day": "2030-01-01",
-                               "start": "10:00", "end": "11:00"})
-    login(c, "sid@example.com")
-    h = c.get("/history").text
-    assert "North picnic" in h and "Demo-site party" not in h
-    assert "Nora North" in h  # people changes at their site
-    assert "Dan Demo" not in h
-    assert "Demo-site party" not in c.get("/history.csv").text
+    assert "Delete Ada" not in c.get("/users/1").text
+    assert "delete yourself or the main admin" in c.post("/users/1/delete", follow_redirects=True).text
 
 
 def test_site_admin_calendars_limited_to_their_doors(world):

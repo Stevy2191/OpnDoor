@@ -19,28 +19,18 @@
   {% if target and target.is_owner %}
   <input type="hidden" name="role" value="admin">
   <p class="small">Role: <strong>★ Main admin</strong> <span class="muted">· set up OpnDoor; always an admin</span></p>
-  {% elif user.is_admin %}
-  <fieldset>
-    <legend>Role</legend>
-    <div class="choices">
-      <label class="choice"><input type="radio" name="role" value="operator" {% if not target or target.role == 'operator' %}checked{% endif %}>
-        <span><strong>Door operator</strong><small>Can open, unlock and schedule only their doors.</small></span></label>
-      <label class="choice"><input type="radio" name="role" value="opener" {% if target and target.role == 'opener' %}checked{% endif %}>
-        <span><strong>Door opener</strong><small>Can open and unlock their doors, but can't make or change schedules.</small></span></label>
-      <label class="choice"><input type="radio" name="role" value="site_admin" {% if target and target.role == 'site_admin' %}checked{% endif %}>
-        <span><strong>Site admin</strong><small>Runs the sites you pick below: all their doors, the door operators there, calendars and history.</small></span></label>
-      <label class="choice"><input type="radio" name="role" value="admin" {% if target and target.role == 'admin' %}checked{% endif %}>
-        <span><strong>Admin</strong><small>Can do everything, at every site, including adding sites and admins.</small></span></label>
-    </div>
-  </fieldset>
   {% else %}
   <fieldset>
     <legend>Role</legend>
     <div class="choices">
-      <label class="choice"><input type="radio" name="role" value="operator" {% if not target or target.role == 'operator' %}checked{% endif %}>
-        <span><strong>Door operator</strong><small>Can open, unlock and schedule only their doors.</small></span></label>
       <label class="choice"><input type="radio" name="role" value="opener" {% if target and target.role == 'opener' %}checked{% endif %}>
-        <span><strong>Door opener</strong><small>Can open and unlock their doors, but can't make or change schedules.</small></span></label>
+        <span><strong>Door opener</strong><small>Opens and unlocks their doors. Can't make or change schedules.</small></span></label>
+      <label class="choice"><input type="radio" name="role" value="operator" {% if not target or target.role == 'operator' %}checked{% endif %}>
+        <span><strong>Door operator</strong><small>Opens and unlocks their doors, and makes schedules for them.</small></span></label>
+      <label class="choice"><input type="radio" name="role" value="site_admin" {% if target and target.role == 'site_admin' %}checked{% endif %}>
+        <span><strong>Site admin</strong><small>Everything for the sites you pick below: all their doors and schedules, holidays, calendars and the Emergency button, plus their own alerts, reports and screens. Can't add people, change sites, or see devices, settings or history.</small></span></label>
+      <label class="choice"><input type="radio" name="role" value="admin" {% if target and target.role == 'admin' %}checked{% endif %}>
+        <span><strong>Admin</strong><small>Everything, at every site: people, sites, devices, settings and history.</small></span></label>
     </div>
   </fieldset>
   {% endif %}
@@ -114,4 +104,12 @@
     <a class="button" href="/users">Cancel</a>
   </div>
 </form>
+{% if target and user.is_admin and target.id != user.id and not target.is_owner %}
+<form method="post" action="/users/{{ target.id }}/delete" class="card dangerzone"
+      onsubmit="return confirm('Delete {{ target.display|e }} for good? They lose all their door access in OpnDoor. Schedules and visitor passes they made stay, and History keeps what they did.')">
+  <div><strong>Delete this person</strong>
+    <p class="muted small">Removes {{ target.display }} from OpnDoor for good. To stop them signing in for a while instead, untick <b>Account on</b> above.</p></div>
+  <button class="danger">Delete {{ target.display }}</button>
+</form>
+{% endif %}
 {% endblock %}

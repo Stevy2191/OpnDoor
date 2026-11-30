@@ -26,7 +26,12 @@ SECTIONS = {
     "changes": ("Changes", "Schedules, people and settings that changed, and who changed them."),
     "upcoming": ("Coming up", "Events and closures in the next 7 days."),
 }
+ADMIN_SECTIONS = {"devices", "changes"}  # devices and change history: admins only
 FREQ = {"daily": "Daily", "weekly": "Weekly", "monthly": "Monthly"}
+
+
+def sections_for(user: Optional[User]) -> dict:
+    return {k: v for k, v in SECTIONS.items() if (user and user.is_admin) or k not in ADMIN_SECTIONS}
 DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
 
@@ -63,7 +68,8 @@ def build(session: Session, rep: Report, today: Optional[date] = None) -> dict:
     lo, hi = to_utc(datetime.combine(s_day, datetime.min.time()), tz), to_utc(datetime.combine(e_day, datetime.min.time()), tz)
     sites = _sites(session, rep)
     site_ids = {s.id for s in sites}
-    secs = set(_ids(rep.sections))
+    owner = session.get(User, rep.created_by) if rep.created_by else None
+    secs = set(_ids(rep.sections)) & set(sections_for(owner) if owner else SECTIONS)  # only what its maker may see
     out = {"rep": rep, "label": label, "sites": sites, "secs": secs, "freq": FREQ.get(rep.frequency, "")}
     if "activity" in secs:
         rows = [e for e in session.exec(select(DoorEvent).where(DoorEvent.at >= lo, DoorEvent.at < hi)).all()
@@ -135,14 +141,14 @@ def build(session: Session, rep: Report, today: Optional[date] = None) -> dict:
 
 def attachments(session: Session, rep: Report, today: Optional[date] = None) -> list:
     """[(filename, bytes, mime)] spreadsheets picked for this report, covering its period."""
-    from .downloads import KINDS, for_email
+    from .downloads import for_email, kinds_for
     owner = session.get(User, rep.created_by) if rep.created_by else None
     if not owner or not rep.attach:
         return []
     s_day, e_day, _ = period(rep, today)
     out = []
     for kind in _ids(rep.attach):
-        if kind in KINDS:
+        if kind in kinds_for(owner):
             try:
                 out.append(for_email(session, owner, kind, rep.site_id, s_day, e_day, rep.attach_fmt))
             except Exception as e:  # noqa: BLE001 - one broken attachment shouldn't stop the email
@@ -233,7 +239,7 @@ def _mine(session: Session, user: User, rid: int) -> Optional[Report]:
     r = session.get(Report, rid)
     if not r:
         return None
-    ok = user.is_admin or r.created_by == user.id or (r.site_id and r.site_id in managed_site_ids(session, user))
+    ok = user.is_admin or r.created_by == user.id  # site admins: only their own
     return r if ok else None
 
 
@@ -260,10 +266,10 @@ def reports_page(request: Request, user: User = Depends(require_manager), sessio
 
 def _form(request: Request, user: User, session: Session, r: Report):
     sites = [s for s in session.exec(select(Site).order_by(Site.name)).all() if s.id in managed_site_ids(session, user)]
-    from .downloads import KINDS
-    return render(request, "report_form.html", user, r=r, sites=sites, people=_people(session, user), kinds=KINDS,
+    from .downloads import kinds_for
+    return render(request, "report_form.html", user, r=r, sites=sites, people=_people(session, user), kinds=kinds_for(user),
                   picked_attach=_ids(r.attach),
-                  picked_users=_ids(r.user_ids), picked=_ids(r.sections), sections=SECTIONS, freq=FREQ, days=DAYS,
+                  picked_users=_ids(r.user_ids), picked=_ids(r.sections), sections=sections_for(user), freq=FREQ, days=DAYS,
                   mail_ready=mailer.configured(session))
 
 
@@ -291,10 +297,10 @@ async def report_save(request: Request, user: User = Depends(require_manager), s
     wd, hr = str(f.get("weekday", "0")), str(f.get("hour", "7"))
     r.weekday = int(wd) if wd.isdigit() and int(wd) < 7 else 0
     r.hour = int(hr) if hr.isdigit() and int(hr) < 24 else 7
-    from .downloads import KINDS
-    r.attach = ",".join(x for x in f.getlist("attach") if x in KINDS)
+    from .downloads import kinds_for
+    r.attach = ",".join(x for x in f.getlist("attach") if x in kinds_for(user))
     r.attach_fmt = "csv" if f.get("attach_fmt") == "csv" else "xlsx"
-    r.sections = ",".join(x for x in f.getlist("sections") if x in SECTIONS) or ("" if r.attach else "activity")
+    r.sections = ",".join(x for x in f.getlist("sections") if x in sections_for(user)) or ("" if r.attach else "activity")
     people = {str(u.id) for u in _people(session, user)}
     r.user_ids = ",".join(x for x in f.getlist("users") if x in people)
     r.emails = ", ".join(e.strip() for e in str(f.get("emails", "")).replace(";", ",").split(",") if "@" in e)[:500]

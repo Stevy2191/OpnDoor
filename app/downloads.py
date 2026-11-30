@@ -20,6 +20,14 @@ from .web import flash, redirect, render, require_manager
 router = APIRouter()
 
 # key: (title, what it shows, filters it uses)
+ADMIN_ONLY = {"changes", "people", "devices"}  # history, people and devices are for admins only
+
+
+def kinds_for(user: User) -> dict:
+    """The report types this person may download or attach."""
+    return {k: v for k, v in KINDS.items() if user.is_admin or k not in ADMIN_ONLY}
+
+
 KINDS = {
     "access": ("Door access", "Who can get into the doors you pick: UniFi Access policies and OpnDoor users.",
                {"doors", "include"}),
@@ -264,7 +272,7 @@ def for_email(session: Session, owner: User, kind: str, site_id, start: date, en
 
 @router.get("/reports/new")
 def report_kinds(request: Request, user: User = Depends(require_manager)):
-    return render(request, "report_kinds.html", user, kinds=KINDS)
+    return render(request, "report_kinds.html", user, kinds=kinds_for(user))
 
 
 @router.get("/reports/access")
@@ -278,7 +286,7 @@ def report_options(request: Request, kind: str, user: User = Depends(require_man
     if kind == "summary":
         from .reports import report_new_summary
         return report_new_summary(request, user, session)
-    if kind not in KINDS:
+    if kind not in kinds_for(user):
         return redirect("/reports/new")
     title, desc, filters = KINDS[kind]
     sites = _sites(session, user, "")
@@ -291,7 +299,7 @@ def report_options(request: Request, kind: str, user: User = Depends(require_man
 @router.get("/reports/download/{kind}")
 def report_download(request: Request, kind: str, door: list[str] = Query([]), fmt: str = "xlsx",
                     user: User = Depends(require_manager), session: Session = Depends(get_session)):
-    if kind not in KINDS:
+    if kind not in kinds_for(user):
         return redirect("/reports/new")
     q = request.query_params
     p = {"site": q.get("site", ""), "from": q.get("from", ""), "to": q.get("to", ""), "doors": door,

@@ -82,14 +82,14 @@
   {% if user.is_manager %}
   <div class="navlabel">Manage</div>
   <nav class="navgroup">
-    <a href="/users" class="{{ 'on' if p.startswith('/users') or p.startswith('/unifi-people') }}">{{ icon('people') }}People</a>
-    <a href="/sites" class="{{ 'on' if p.startswith('/sites') }}">{{ icon('site') }}Sites</a>
+    {% if user.is_admin %}<a href="/users" class="{{ 'on' if p.startswith('/users') or p.startswith('/unifi-people') }}">{{ icon('people') }}People</a>
+    <a href="/sites" class="{{ 'on' if p.startswith('/sites') }}">{{ icon('site') }}Sites</a>{% endif %}
     <a href="/alerts" class="{{ 'on' if p.startswith('/alerts') }}">{{ icon('bell') }}Alerts</a>
     <a href="/reports" class="{{ 'on' if p.startswith('/reports') }}">{{ icon('report') }}Reports</a>
-    <a href="/devices" class="{{ 'on' if p.startswith('/devices') }}">{{ icon('chip') }}Devices</a>
+    {% if user.is_admin %}<a href="/devices" class="{{ 'on' if p.startswith('/devices') }}">{{ icon('chip') }}Devices</a>{% endif %}
     <a href="/screens" class="{{ 'on' if p.startswith('/screens') }}">{{ icon('screen') }}Screens</a>
-    {% if user.is_admin %}<a href="/settings" class="{{ 'on' if p.startswith('/settings') }}">{{ icon('gear') }}Settings</a>{% endif %}
-    <a href="/history" class="{{ 'on' if p.startswith('/history') }}">{{ icon('history') }}History</a>
+    {% if user.is_admin %}<a href="/settings" class="{{ 'on' if p.startswith('/settings') }}">{{ icon('gear') }}Settings</a>
+    <a href="/history" class="{{ 'on' if p.startswith('/history') }}">{{ icon('history') }}History</a>{% endif %}
   </nav>
   {% endif %}
 

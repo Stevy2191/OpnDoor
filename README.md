@@ -48,15 +48,18 @@ by GitHub Actions and published to GHCR.
 - **Multiple sites / consoles.** Add each UniFi Access console as a site with its own address,
   API token and timezone. Doors are grouped by site everywhere, and schedule times are local to
   each door's site.
-- **Three roles.**
-  - **Admin**: everything, at every site, including adding sites (consoles) and other admins.
-  - **Site admin**: runs the sites they're given: all doors there, the door operators there,
-    calendars that use those doors, and history for those sites. Can't see other sites.
-  - **Door operator**: sees and schedules only the doors they're given, either *all doors at a
-    site* (including doors added later) or single doors. Never sees other sites.
+- **Four roles.**
+  - **Admin**: everything, at every site: people (add, change, delete), sites (consoles), devices,
+    settings and history.
+  - **Site admin**: everything for the sites they're given: all doors and schedules there, holidays,
+    calendars, buildings and floor plans, and the Emergency button. Also their own alerts, reports
+    and lobby/room screens. Can't add or change people, change sites, or see devices, settings or
+    history. Never sees other sites.
+  - **Door operator**: opens and unlocks the doors they're given, and makes schedules for them.
+  - **Door opener**: opens and unlocks the doors they're given, but can't make or change schedules.
 
-  If a door operator works at two sites, each site admin can change only that person's access at
-  their own site; name, email and sign-in can then only be changed by an admin.
+  Door operators and openers get either *all doors at a site* (including doors added later) or
+  single doors, and never see other sites.
 - **Sign in with Microsoft** (work accounts), or with a password.
 - **History.** Every change is recorded: who, when, and what changed (before → after), in plain
   English. Filter by person, site, door, type of change or date, and download it as a spreadsheet.

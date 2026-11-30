@@ -273,7 +273,7 @@ def _mine(session: Session, user: User, rid: int) -> Optional[AlertRule]:
     r = session.get(AlertRule, rid)
     if not r:
         return None
-    ok = user.is_admin or r.created_by == user.id or (r.site_id and r.site_id in managed_site_ids(session, user))
+    ok = user.is_admin or r.created_by == user.id  # site admins: only their own
     return r if ok else None
 
 
