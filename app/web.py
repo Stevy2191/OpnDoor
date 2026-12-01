@@ -470,6 +470,8 @@ def site_overview(doors: list[Door], sites: dict, right_now: list, standing_open
 
 @router.get("/home")
 def dashboard(request: Request, user: User = Depends(require_user), session: Session = Depends(get_session)):
+    if not user.schedules:
+        return redirect("/doors")  # door openers: Doors is their page
     site_id = current_site_id(request, session, user)
     doors = [d for d in doors_for(session, user) if site_id is None or d.site_id == site_id]
     in_view = {d.id for d in doors}
@@ -535,7 +537,7 @@ def _default_until(now: datetime) -> str:
 
 @router.post("/doors/{door_id}/lock-now")
 def lock_now(request: Request, door_id: str, bg: BackgroundTasks, next: str = Form("/"),
-             user: User = Depends(require_user), session: Session = Depends(get_session)):
+             user: User = Depends(require_scheduler), session: Session = Depends(get_session)):
     """Lock a door that a schedule has unlocked, until that unlock would have ended.
 
     Adds a short "keep locked" override (newest wins), so the schedule itself is untouched
@@ -610,6 +612,9 @@ def quick_unlock(request: Request, bg: BackgroundTasks, door_ids: list[str] = Fo
                  minutes: Optional[int] = Form(None), until: str = Form(""), next: str = Form("/"),
                  mode: str = Form(""), user: User = Depends(require_user), session: Session = Depends(get_session)):
     """Open doors (momentary, like a badge tap), or unlock them for a number of minutes or until a time."""
+    if not user.schedules and mode != "open":  # door openers: Open (a few seconds) only
+        flash(request, "You can open doors, but not keep them unlocked.", "error")
+        return redirect(safe_next(next))
     from .access import open_hours_ok
     allowed = allowed_door_ids(session, user)
     door_ids = [d for d in door_ids if d in allowed]

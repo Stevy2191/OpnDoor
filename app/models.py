@@ -73,8 +73,8 @@ class User(SQLModel, table=True):
     @property
     def start_path(self) -> str:
         page = self.start_page or ("doors" if not self.schedules else "home")
-        if page == "schedules" and not self.schedules:
-            page = "doors"
+        if not self.schedules:
+            page = "doors"  # door openers only have Doors
         return {"doors": "/doors", "map": "/map", "schedules": "/schedules"}.get(page, "/home")
 
     @property

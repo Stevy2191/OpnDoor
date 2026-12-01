@@ -70,10 +70,10 @@
 
   {% set p = request.url.path %}
   <nav class="navgroup">
-    <a href="/home" class="{{ 'on' if p in ('/', '/home') }}">{{ icon('home') }}Home</a>
+    {% if user.schedules %}<a href="/home" class="{{ 'on' if p in ('/', '/home') }}">{{ icon('home') }}Home</a>{% endif %}
     <a href="/doors" class="{{ 'on' if p.startswith('/doors') }}">{{ icon('door') }}Doors</a>
-    <a href="/map" class="{{ 'on' if p.startswith('/map') or p.startswith('/floorplans') }}">{{ icon('map') }}Map</a>
-    <a href="/door-activity" class="{{ 'on' if p.startswith('/door-activity') }}">{{ icon('pulse') }}Activity</a>
+    {% if user.schedules %}<a href="/map" class="{{ 'on' if p.startswith('/map') or p.startswith('/floorplans') }}">{{ icon('map') }}Map</a>
+    <a href="/door-activity" class="{{ 'on' if p.startswith('/door-activity') }}">{{ icon('pulse') }}Activity</a>{% endif %}
     {% if user.schedules %}<a href="/schedules" class="{{ 'on' if p.startswith('/schedules') or p == '/day' }}">{{ icon('list') }}Schedules</a>{% endif %}
     {% if user.schedules %}<a href="/visitors" class="{{ 'on' if p.startswith('/visitors') }}">{{ icon('badge') }}Visitors</a>{% endif %}
     {% if user.schedules %}<a href="/holidays" class="{{ 'on' if p.startswith('/holidays') }}">{{ icon('star') }}Holidays</a>{% endif %}

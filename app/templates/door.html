@@ -14,7 +14,7 @@
     <form method="post" action="/quick-unlock" id="openform"><input type="hidden" name="door_ids" value="{{ door.id }}">
       <input type="hidden" name="next" value="/doors/{{ door.id|urlencode }}">
       <button name="mode" value="open" {{ 'disabled' if site.emergency }} class="{{ 'primary' if not user.schedules }}" title="Unlocks for a few seconds, then locks by itself">Open now</button></form>
-    {% if status.mode == 'unlock' %}
+    {% if status.mode == 'unlock' and user.schedules %}
     <form method="post" action="/doors/{{ door.id|urlencode }}/lock-now"><input type="hidden" name="next" value="/doors/{{ door.id|urlencode }}">
       <button {{ 'disabled' if site.emergency }}>{{ 'Set back to normal' if status.held else 'Lock now' }}</button></form>
     {% elif user.is_manager %}
@@ -81,6 +81,7 @@
 </script>
 {% endif %}
 
+{% if user.schedules %}
 <div class="grid2 wide-left">
   <section class="card">
     <h2>Next 7 days</h2>
@@ -183,6 +184,7 @@
     </form>{% endif %}
   </section>
 </div>
+{% endif %}
 {% if door.camera_id and live_on() %}
 <script>
 document.getElementById('openform').addEventListener('submit', async e => {

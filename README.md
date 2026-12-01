@@ -58,7 +58,9 @@ by GitHub Actions and published to GHCR.
   - **Door operator** (the doors they're given): opens and unlocks them, makes schedules and visitor
     passes for them, adds holidays at their sites (only for their own doors if they don't have the
     whole site), and can start or end a lockdown or evacuation at their sites.
-  - **Door opener** (the doors they're given): opens them, or unlocks them for a set time. Nothing else.
+  - **Door opener** (the doors they're given): opens them (a few seconds, like a badge tap) and sees
+    their cameras, from the Doors page. Nothing else: no unlocking for a while, Home, Map, Activity
+    or schedules.
 
   Door operators and openers get either *all doors at a site* (including doors added later) or
   single doors, and never see other sites. Only site admins and admins can keep a door unlocked
