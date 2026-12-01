@@ -1334,3 +1334,5 @@ dialog.daypanel[open] { display: flex; flex-direction: column; }
 .cleanrow { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .8rem 0; border-top: 1px solid var(--line); }
 .cleanrow select { width: auto; min-width: 11rem; margin: 0; }
 .warnline { color: #b45309; margin-top: .2rem; }
+.dangerzone { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-top: 1.5rem; border-color: var(--err-soft); }
+.dangerzone p { margin: .2rem 0 0; }

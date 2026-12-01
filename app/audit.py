@@ -28,6 +28,7 @@ ACTIONS = {
     "user.setup": ("access", "First setup"),
     "user.create": ("access", "Added a person"),
     "user.update": ("access", "Changed a person"),
+    "user.delete": ("access", "Deleted a person"),
     "site.create": ("site", "Added a site"),
     "site.update": ("site", "Changed a site"),
     "site.delete": ("site", "Removed a site"),

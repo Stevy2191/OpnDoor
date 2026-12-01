@@ -60,11 +60,18 @@ def test_people_only_see_their_doors(client, fake):
                      hit(2, "demo-side", now - timedelta(hours=1), who="Side person")]
     sync()
     client.post("/users", data={"name": "Gus", "email": "gus@example.com", "password": "password123",
+                                "signin": "password", "role": "operator", "door_ids": ["1:demo-side"]})
+    client.post("/users", data={"name": "Ola", "email": "ola@example.com", "password": "password123",
                                 "signin": "password", "role": "opener", "door_ids": ["1:demo-side"]})
     login(client, "gus@example.com")
     page = client.get("/door-activity").text
     assert "Side person" in page and "Front person" not in page
     assert "Front person" not in client.get("/door-activity.csv").text
+    # door openers don't see who came through at all
+    login(client, "ola@example.com")
+    assert client.get("/door-activity").status_code == 403
+    assert client.get("/door-activity.csv").status_code == 403
+    assert "Side person" not in client.get("/doors/1:demo-side").text
 
 
 def test_token_without_log_permission(client, fake, monkeypatch):

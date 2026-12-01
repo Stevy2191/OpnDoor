@@ -6,10 +6,10 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Form, Request
 from sqlmodel import Session, select
 
 from . import audit
-from .auth import managed_site_ids
+from .auth import managed_site_ids, site_duty_ids, whole_site_ids
 from .db import get_session
 from .models import Holiday, Site, User
-from .web import flash, kick_reconcile, redirect, render, require_manager
+from .web import flash, kick_reconcile, redirect, render, require_manager, require_scheduler
 
 router = APIRouter()
 
@@ -52,7 +52,10 @@ def _can(user: User, managed: set, site_id: Optional[int]) -> bool:
 
 
 def _can_h(user: User, managed: set, h: Holiday) -> bool:
-    """Can change it: admins anything; others only holidays for sites they all run."""
+    """Can change it: admins anything; site admins holidays for sites they all run; door operators only
+    holidays they made themselves, at their sites."""
+    if not user.is_manager and h.created_by != user.id:
+        return False
     return user.is_admin if not h.sites else all(s in managed for s in h.sites)
 
 
@@ -61,9 +64,9 @@ def _sees(managed: set, h: Holiday) -> bool:
 
 
 @router.get("/holidays")
-def holidays_page(request: Request, year: Optional[int] = None, user: User = Depends(require_manager),
+def holidays_page(request: Request, year: Optional[int] = None, user: User = Depends(require_scheduler),
                   session: Session = Depends(get_session)):
-    managed = managed_site_ids(session, user)
+    managed = site_duty_ids(session, user)
     sites = {x.id: x for x in session.exec(select(Site).order_by(Site.name)).all() if x.id in managed}
     today = date.today()
     rows = [h for h in session.exec(select(Holiday).order_by(Holiday.start_date)).all() if _sees(managed, h)]
@@ -95,7 +98,7 @@ def _site_doors(session: Session, user: User, managed: set) -> dict:
 async def _read(request: Request, session: Session, user: User, h: Holiday) -> str:
     """Fill h from the form. Returns '' or what's wrong."""
     f = await request.form()
-    managed = managed_site_ids(session, user)
+    managed = site_duty_ids(session, user)
     if "where" in f or "every" in f or "sites" in f:  # the form's site ticks (where = sent even with none ticked)
         every = bool(f.get("every"))
         sites = [] if every else sorted({int(x) for x in f.getlist("sites") if str(x).isdigit()})
@@ -109,6 +112,7 @@ async def _read(request: Request, session: Session, user: User, h: Holiday) -> s
         return "Tick at least one site."
     if any(s not in managed for s in sites):
         return "You can only add holidays for sites you look after."
+    whole = whole_site_ids(session, user)
     try:
         d0 = date.fromisoformat(str(f.get("start", "")))
         end = str(f.get("end", ""))
@@ -132,6 +136,9 @@ async def _read(request: Request, session: Session, user: User, h: Holiday) -> s
     ticked = set(f.getlist("doors"))
     for sid in sites:
         scope = f.get(f"scope_{sid}") or (f.get("scope") if len(sites) == 1 else "")
+        if scope != "some" and sid not in whole:
+            name = session.get(Site, sid).name if session.get(Site, sid) else "that site"
+            return f"You only have some doors at {name}: choose Only some doors and tick yours."
         if scope != "some":
             continue
         here = {d.id for d in all_doors.get(sid, [])}
@@ -139,7 +146,7 @@ async def _read(request: Request, session: Session, user: User, h: Holiday) -> s
         if not picked:
             name = session.get(Site, sid).name if session.get(Site, sid) else "that site"
             return f"Tick at least one door at {name}, or choose All doors."
-        if set(picked) != here:  # every door ticked = all doors (including ones added later)
+        if set(picked) != here or sid not in whole:  # every door ticked = all doors (if they have them all)
             door_ids += picked
     h.site_id = sites[0] if len(sites) == 1 else None
     h.site_ids = ",".join(str(s) for s in sites) if len(sites) > 1 else ""
@@ -188,7 +195,7 @@ def _snap(h: Holiday) -> dict:
 
 
 @router.post("/holidays")
-async def holiday_add(request: Request, bg: BackgroundTasks, user: User = Depends(require_manager),
+async def holiday_add(request: Request, bg: BackgroundTasks, user: User = Depends(require_scheduler),
                       session: Session = Depends(get_session)):
     h = Holiday(name="", start_date=date.today(), end_date=date.today(), created_by=user.id)
     why = await _read(request, session, user, h)
@@ -206,23 +213,23 @@ async def holiday_add(request: Request, bg: BackgroundTasks, user: User = Depend
 
 def _editable(session: Session, user: User, hid: int) -> Optional[Holiday]:
     h = session.get(Holiday, hid)
-    return h if h and _can_h(user, managed_site_ids(session, user), h) else None
+    return h if h and _can_h(user, site_duty_ids(session, user), h) else None
 
 
 @router.get("/holidays/{hid:int}/edit")
-def holiday_edit(request: Request, hid: int, user: User = Depends(require_manager), session: Session = Depends(get_session)):
+def holiday_edit(request: Request, hid: int, user: User = Depends(require_scheduler), session: Session = Depends(get_session)):
     h = _editable(session, user, hid)
     if not h:
         flash(request, "That holiday isn't available to you.", "error")
         return redirect("/holidays")
-    managed = managed_site_ids(session, user)
+    managed = site_duty_ids(session, user)
     sites = {x.id: x for x in session.exec(select(Site).order_by(Site.name)).all() if x.id in managed}
     return render(request, "holiday_edit.html", user, h=h, hsites=sites, site_doors=_site_doors(session, user, managed),
                   today=date.today())
 
 
 @router.post("/holidays/{hid:int}")
-async def holiday_save(request: Request, hid: int, bg: BackgroundTasks, user: User = Depends(require_manager),
+async def holiday_save(request: Request, hid: int, bg: BackgroundTasks, user: User = Depends(require_scheduler),
                        session: Session = Depends(get_session)):
     h = _editable(session, user, hid)
     if not h:
@@ -243,12 +250,15 @@ async def holiday_save(request: Request, hid: int, bg: BackgroundTasks, user: Us
 
 @router.post("/holidays/us")
 def holiday_us(request: Request, bg: BackgroundTasks, year: int = Form(...), names: list[str] = Form([]),
-               site: str = Form(""), every_year: bool = Form(False), user: User = Depends(require_manager),
+               site: str = Form(""), every_year: bool = Form(False), user: User = Depends(require_scheduler),
                session: Session = Depends(get_session)):
-    managed = managed_site_ids(session, user)
+    managed = site_duty_ids(session, user)
     site_id = int(site) if site.isdigit() else None
     if not _can(user, managed, site_id):
         flash(request, "Only admins can add holidays for every site. Pick one of your sites.", "error")
+        return redirect(f"/holidays?year={year}")
+    if not user.is_manager and site_id not in whole_site_ids(session, user):  # closes every door at the site
+        flash(request, "You only have some doors at that site. Add the holiday yourself and pick your doors.", "error")
         return redirect(f"/holidays?year={year}")
     have = {(h.name, a, h.site_id) for h in session.exec(select(Holiday)).all() for a, _ in h.spans(year)}
     added = []
@@ -269,10 +279,10 @@ def holiday_us(request: Request, bg: BackgroundTasks, year: int = Form(...), nam
 
 
 @router.post("/holidays/{hid}/delete")
-def holiday_delete(request: Request, hid: int, bg: BackgroundTasks, user: User = Depends(require_manager),
+def holiday_delete(request: Request, hid: int, bg: BackgroundTasks, user: User = Depends(require_scheduler),
                    session: Session = Depends(get_session)):
     h = session.get(Holiday, hid)
-    if h and _can_h(user, managed_site_ids(session, user), h):
+    if h and _can_h(user, site_duty_ids(session, user), h):
         audit.record(session, "holiday.update", f"{user.display} removed the holiday “{h.name}” ({_when(h)})",
                      user=user, site_ids=h.sites or None)
         session.delete(h)

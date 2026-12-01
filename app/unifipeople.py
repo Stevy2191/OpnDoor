@@ -10,7 +10,7 @@ from . import audit, mailer, unifi
 from .auth import managed_site_ids
 from .db import get_session
 from .models import Site, User
-from .web import current_site_id, flash, redirect, render, require_manager
+from .web import current_site_id, flash, redirect, render, require_admin
 
 router = APIRouter()
 _cache: dict = {}
@@ -45,7 +45,7 @@ def _site(request: Request, session: Session, user: User, site_id: Optional[int]
 
 
 @router.get("/unifi-people")
-def people_page(request: Request, site: Optional[int] = None, q: str = "", user: User = Depends(require_manager),
+def people_page(request: Request, site: Optional[int] = None, q: str = "", user: User = Depends(require_admin),
                 session: Session = Depends(get_session)):
     sites, st = _site(request, session, user, site)
     rows, error = [], ""
@@ -67,7 +67,7 @@ def _find(st: Site, uid: str) -> Optional[dict]:
 
 
 @router.post("/unifi-people/{site_id}/{uid}/pin")
-def new_pin(request: Request, site_id: int, uid: str, send: bool = Form(False), user: User = Depends(require_manager),
+def new_pin(request: Request, site_id: int, uid: str, send: bool = Form(False), user: User = Depends(require_admin),
             session: Session = Depends(get_session)):
     st = session.get(Site, site_id)
     back = f"/unifi-people?site={site_id}"
@@ -102,7 +102,7 @@ def new_pin(request: Request, site_id: int, uid: str, send: bool = Form(False), 
 
 @router.post("/unifi-people/{site_id}/{uid}/active")
 def set_active(request: Request, site_id: int, uid: str, active: bool = Form(False),
-               user: User = Depends(require_manager), session: Session = Depends(get_session)):
+               user: User = Depends(require_admin), session: Session = Depends(get_session)):
     st = session.get(Site, site_id)
     back = f"/unifi-people?site={site_id}"
     if not st or site_id not in managed_site_ids(session, user):
@@ -147,7 +147,7 @@ def _readers(session: Session, st: Site) -> list[dict]:
 
 
 @router.get("/unifi-people/{site_id}/{uid}/card")
-def card_page(request: Request, site_id: int, uid: str, user: User = Depends(require_manager),
+def card_page(request: Request, site_id: int, uid: str, user: User = Depends(require_admin),
               session: Session = Depends(get_session)):
     st = _managed(session, user, site_id)
     person = _find(st, uid) if st else None
@@ -163,7 +163,7 @@ def card_page(request: Request, site_id: int, uid: str, user: User = Depends(req
 
 
 @router.post("/unifi-people/{site_id}/{uid}/card/start")
-def card_start(request: Request, site_id: int, uid: str, device: str = Form(...), user: User = Depends(require_manager),
+def card_start(request: Request, site_id: int, uid: str, device: str = Form(...), user: User = Depends(require_admin),
                session: Session = Depends(get_session)):
     st = _managed(session, user, site_id)
     if not st or not _find(st, uid):
@@ -183,7 +183,7 @@ def card_start(request: Request, site_id: int, uid: str, device: str = Form(...)
 
 
 @router.get("/unifi-people/{site_id}/{uid}/card/{sid}")
-def card_poll(request: Request, site_id: int, uid: str, sid: str, user: User = Depends(require_manager),
+def card_poll(request: Request, site_id: int, uid: str, sid: str, user: User = Depends(require_admin),
               session: Session = Depends(get_session)):
     mine = request.session.get("cards", {}).get(sid)
     st = _managed(session, user, site_id)
@@ -220,7 +220,7 @@ def card_poll(request: Request, site_id: int, uid: str, sid: str, user: User = D
 
 
 @router.post("/unifi-people/{site_id}/{uid}/card/{sid}/cancel")
-def card_cancel(request: Request, site_id: int, uid: str, sid: str, user: User = Depends(require_manager),
+def card_cancel(request: Request, site_id: int, uid: str, sid: str, user: User = Depends(require_admin),
                 session: Session = Depends(get_session)):
     pending = request.session.get("cards", {})
     st = _managed(session, user, site_id)
@@ -232,7 +232,7 @@ def card_cancel(request: Request, site_id: int, uid: str, sid: str, user: User =
 
 
 @router.post("/unifi-people/{site_id}/{uid}/card-remove")
-def card_remove(request: Request, site_id: int, uid: str, token: str = Form(...), user: User = Depends(require_manager),
+def card_remove(request: Request, site_id: int, uid: str, token: str = Form(...), user: User = Depends(require_admin),
                 session: Session = Depends(get_session)):
     st = _managed(session, user, site_id)
     person = _find(st, uid) if st else None

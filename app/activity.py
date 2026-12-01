@@ -15,7 +15,7 @@ from .auth import allowed_door_ids
 from .db import get_session, session_scope
 from .models import Building, Door, DoorEvent, Site, User, utcnow
 from .schedules import to_local
-from .web import current_site_id, render, require_user
+from .web import current_site_id, render, require_scheduler, require_user
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -237,7 +237,7 @@ def _events(session: Session, user: User, request: Request, days: int, door: str
 @router.get("/door-activity")
 def activity_page(request: Request, days: int = 30, door: str = "", building: str = "", q: str = "", more: int = 0,
                   wd: str = "", hr: str = "", on: str = "",
-                  user: User = Depends(require_user), session: Session = Depends(get_session)):
+                  user: User = Depends(require_scheduler), session: Session = Depends(get_session)):
     days = days if days in (7, 30, 90) else 30
     rows = _events(session, user, request, days, door, building, q)
     stats = summarize(session, rows, days)
@@ -287,7 +287,7 @@ def activity_page(request: Request, days: int = 30, door: str = "", building: st
 @router.get("/door-activity.csv")
 def activity_csv(request: Request, days: int = 30, door: str = "", building: str = "", q: str = "",
                  wd: str = "", hr: str = "", on: str = "",
-                 user: User = Depends(require_user), session: Session = Depends(get_session)):
+                 user: User = Depends(require_scheduler), session: Session = Depends(get_session)):
     days = days if days in (7, 30, 90) else 30
     rows = _events(session, user, request, days, door, building, q)
     w, h, day = *_slot(wd, hr), parse_on(on)

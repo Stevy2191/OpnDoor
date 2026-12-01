@@ -26,14 +26,22 @@ def test_lockdown_holds_doors_and_blocks_opening(client, fake):
     assert "started lockdown at" in client.get("/history").text
 
 
-def test_only_managers_can_start_an_emergency(client, fake):
+def test_door_operators_can_use_emergency_at_their_site_openers_cannot(client, fake):
     setup_admin(client)
+    client.post("/users", data={"name": "Ola", "email": "ola@example.com", "password": "password123",
+                                "signin": "password", "role": "opener", "site_ids": ["1"]})
     client.post("/users", data={"name": "Gus", "email": "gus@example.com", "password": "password123",
                                 "signin": "password", "role": "operator", "site_ids": ["1"]})
-    login(client, "gus@example.com")
+    login(client, "ola@example.com")
     assert "Start lockdown" not in client.get("/home").text
     client.post("/sites/1/emergency", data={"mode": "lockdown"})
     assert ("emergency", "lockdown") not in fake.calls
+    login(client, "gus@example.com")
+    assert "Start lockdown" in client.get("/home").text
+    r = client.post("/sites/1/emergency", data={"mode": "lockdown", "next": "/home"}, follow_redirects=True)
+    assert ("emergency", "lockdown") in fake.calls and "End lockdown" in r.text  # and they can end it
+    client.post("/sites/1/emergency", data={"mode": "normal"})
+    assert ("emergency", "normal") in fake.calls
 
 
 def test_lockdown_started_in_unifi_shows_up(client, fake):

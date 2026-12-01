@@ -3,7 +3,7 @@
   <form method="post" action="/quick-unlock" class="dlgform">
     <input type="hidden" name="next" value="{{ request.url.path }}">
     <div class="dlghead">
-      <h2>Open or unlock</h2>
+      <h2>{{ 'Open or unlock' if user.schedules else 'Open a door' }}</h2>
       <button type="button" class="link" onclick="this.closest('dialog').close()" aria-label="Close">✕</button>
     </div>
     <input type="search" class="doorsearch" placeholder="Search {{ doors|length }} doors or buildings…" autocomplete="off" aria-label="Search doors">
@@ -31,7 +31,7 @@
         <button name="mode" value="open" class="primary">Open now</button>
         <span class="muted small">Unlocks for a few seconds, like tapping a badge, then locks by itself. For letting someone in or opening a bay door.</span>
       </div>
-      <div class="durlabel small muted">Or keep it unlocked for</div>
+      {% if user.schedules %}<div class="durlabel small muted">Or keep it unlocked for</div>
       <div class="btnrow durs">
         {% for m, lbl in [(15,'15 min'),(30,'30 min'),(60,'1 hour'),(120,'2 hours'),(240,'4 hours')] %}
         <button name="minutes" value="{{ m }}">{{ lbl }}</button>
@@ -42,11 +42,11 @@
         <input type="time" id="unlockuntil" name="until" value="{{ default_until }}" step="300">
         <button name="mode" value="until" class="primary">Unlock</button>
       </div>
-      <p class="muted small hint">If the time has already passed today, it means tomorrow.</p>
-      <div class="holdrow">
+      <p class="muted small hint">If the time has already passed today, it means tomorrow.</p>{% endif %}
+      {% if user.is_manager %}<div class="holdrow">
         <button name="mode" value="hold">Keep unlocked until I set it back</button>
         <span class="muted small">For a bay door during a call, or a door propped for an event. Set it back with Lock now.</span>
-      </div>
+      </div>{% endif %}
     </div>
   </form>
 </dialog>

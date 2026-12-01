@@ -142,14 +142,30 @@ def test_start_page_and_open_from_doors_list(client, fake):
     assert "Fairgrounds" in page and 'href="/site?id=2' in page and 'data-open=' not in page  # site picker
     client.get("/site?id=1&next=/doors")
     page = client.get("/doors").text
-    assert 'data-open="1:demo-front"' in page and "Open or unlock" in page
+    assert 'data-open="1:demo-front"' in page and "Open a door" in page and "Open or unlock" not in page
+    assert 'name="minutes"' not in page and 'value="until"' not in page and 'value="hold"' not in page
+    for link in ['href="/home"', 'href="/map"', 'href="/door-activity"', 'href="/schedules"']:
+        assert link not in page, link
     r = client.post("/quick-unlock", data={"door_ids": "1:demo-front", "mode": "open", "next": "/doors"},
                     follow_redirects=False)
     assert r.headers["location"] == "/doors" and ("open", "demo-front") in fake.calls
-    # they can choose another start page themselves
+    # only Open: not unlock for a while, not keep unlocked, not lock now
+    client.get("/doors")  # (shows the "Opened" message)
+    calls = len(fake.calls)
+    for data in ({"minutes": "30"}, {"mode": "until", "until": "23:00"}, {"mode": "hold"}):
+        r = client.post("/quick-unlock", data={"door_ids": "1:demo-front", "next": "/doors", **data}, follow_redirects=True)
+        assert "You can open doors, but not keep them unlocked" in r.text, data
+    assert len(fake.calls) == calls
+    assert client.post("/doors/1:demo-front/lock-now").status_code == 403
+    # the door's page: Open now and the camera, nothing about schedules or who came through
+    door = client.get("/doors/1:demo-front").text
+    assert "Open now" in door and "Next 7 days" not in door and "Recent openings" not in door
+    assert "Keep unlocked" not in door
+    # Doors is their only page
     client.post("/account", data={"name": "Gus", "start_page": "map"})
-    assert client.get("/", follow_redirects=False).headers["location"] == "/map"
-    assert client.get("/home").status_code == 200
+    assert client.get("/", follow_redirects=False).headers["location"] == "/doors"
+    assert client.get("/home", follow_redirects=False).headers["location"] == "/doors"
+    assert client.get("/map").status_code == 403
 
     # admins keep Home unless changed
     login(client, "ada@example.com")

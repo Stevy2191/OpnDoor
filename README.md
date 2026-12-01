@@ -48,15 +48,23 @@ by GitHub Actions and published to GHCR.
 - **Multiple sites / consoles.** Add each UniFi Access console as a site with its own address,
   API token and timezone. Doors are grouped by site everywhere, and schedule times are local to
   each door's site.
-- **Three roles.**
-  - **Admin**: everything, at every site, including adding sites (consoles) and other admins.
-  - **Site admin**: runs the sites they're given: all doors there, the door operators there,
-    calendars that use those doors, and history for those sites. Can't see other sites.
-  - **Door operator**: sees and schedules only the doors they're given, either *all doors at a
-    site* (including doors added later) or single doors. Never sees other sites.
+- **Four roles.**
+  - **Admin** (system level): everything, at every site: people (only admins add, change or delete
+    them), sites (consoles), devices, settings, updates, backups and all history.
+  - **Site admin** (the sites they're given): all doors, schedules, holidays, calendars (including
+    approving events), buildings and floor plans, keeping doors unlocked until set back, and the
+    Emergency button. Sees those sites' history and devices, but can't change them. Their own alerts,
+    reports and lobby/room screens. Can't add people or change sites or settings.
+  - **Door operator** (the doors they're given): opens and unlocks them, makes schedules and visitor
+    passes for them, adds holidays at their sites (only for their own doors if they don't have the
+    whole site), and can start or end a lockdown or evacuation at their sites.
+  - **Door opener** (the doors they're given): opens them (a few seconds, like a badge tap) and sees
+    their cameras, from the Doors page. Nothing else: no unlocking for a while, Home, Map, Activity
+    or schedules.
 
-  If a door operator works at two sites, each site admin can change only that person's access at
-  their own site; name, email and sign-in can then only be changed by an admin.
+  Door operators and openers get either *all doors at a site* (including doors added later) or
+  single doors, and never see other sites. Only site admins and admins can keep a door unlocked
+  until someone sets it back.
 - **Sign in with Microsoft** (work accounts), or with a password.
 - **History.** Every change is recorded: who, when, and what changed (before → after), in plain
   English. Filter by person, site, door, type of change or date, and download it as a spreadsheet.

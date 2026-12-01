@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Place doors · {{ plan.name }} · OpnDoor{% endblock %}
 {% block content %}
-<p class="crumbs small"><a href="/sites">Sites</a> › <a href="/sites/{{ site.id }}#floorplans">{{ site.name }}</a> › {{ building.name }} · {{ plan.name }}</p>
+<p class="crumbs small">{% if user.is_admin %}<a href="/sites">Sites</a> › {% endif %}<a href="/sites/{{ site.id }}#floorplans">{{ site.name }}</a> › {{ building.name }} · {{ plan.name }}</p>
 <div class="pagehead">
   <div>
     <h1>Place doors on the map</h1>

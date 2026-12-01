@@ -16,7 +16,8 @@ from .auth import allowed_door_ids, managed_site_ids, visible_site_ids
 from .db import get_session
 from .models import Building, Door, DoorPin, FloorPlan, Site, User
 from .schedules import expand, now_local
-from .web import (current_site_id, door_status, flash, redirect, render, require_manager, require_user,
+from .web import (current_site_id, door_status, flash, redirect, render, require_manager, require_scheduler,
+                  require_user,
                   site_summaries)
 
 router = APIRouter()
@@ -117,7 +118,7 @@ def next_events(session: Session, doors: list[Door]) -> dict:
 # ---------- viewing ----------
 
 @router.get("/map")
-def map_page(request: Request, plan: Optional[int] = None, user: User = Depends(require_user),
+def map_page(request: Request, plan: Optional[int] = None, user: User = Depends(require_scheduler),
              session: Session = Depends(get_session)):
     visible = visible_site_ids(session, user)
     site_id = current_site_id(request, session, user)
@@ -155,7 +156,7 @@ def map_page(request: Request, plan: Optional[int] = None, user: User = Depends(
 
 
 @router.get("/floorplans/{pid}/image")
-def plan_image(pid: int, user: User = Depends(require_user), session: Session = Depends(get_session)):
+def plan_image(pid: int, user: User = Depends(require_scheduler), session: Session = Depends(get_session)):
     plan = session.get(FloorPlan, pid)
     if not plan or plan_site_id(session, plan) not in visible_site_ids(session, user):
         return JSONResponse({"error": "not found"}, status_code=404)
