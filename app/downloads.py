@@ -20,7 +20,7 @@ from .web import flash, redirect, render, require_manager
 router = APIRouter()
 
 # key: (title, what it shows, filters it uses)
-ADMIN_ONLY = {"changes", "people", "devices"}  # history, people and devices are for admins only
+ADMIN_ONLY = {"people"}  # everyone in OpnDoor: admins only (history and devices are scoped to your sites)
 
 
 def kinds_for(user: User) -> dict:

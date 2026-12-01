@@ -49,17 +49,20 @@ by GitHub Actions and published to GHCR.
   API token and timezone. Doors are grouped by site everywhere, and schedule times are local to
   each door's site.
 - **Four roles.**
-  - **Admin**: everything, at every site: people (add, change, delete), sites (consoles), devices,
-    settings and history.
-  - **Site admin**: everything for the sites they're given: all doors and schedules there, holidays,
-    calendars, buildings and floor plans, and the Emergency button. Also their own alerts, reports
-    and lobby/room screens. Can't add or change people, change sites, or see devices, settings or
-    history. Never sees other sites.
-  - **Door operator**: opens and unlocks the doors they're given, and makes schedules for them.
-  - **Door opener**: opens and unlocks the doors they're given, but can't make or change schedules.
+  - **Admin** (system level): everything, at every site: people (only admins add, change or delete
+    them), sites (consoles), devices, settings, updates, backups and all history.
+  - **Site admin** (the sites they're given): all doors, schedules, holidays, calendars (including
+    approving events), buildings and floor plans, keeping doors unlocked until set back, and the
+    Emergency button. Sees those sites' history and devices, but can't change them. Their own alerts,
+    reports and lobby/room screens. Can't add people or change sites or settings.
+  - **Door operator** (the doors they're given): opens and unlocks them, makes schedules and visitor
+    passes for them, adds holidays at their sites (only for their own doors if they don't have the
+    whole site), and can start or end a lockdown or evacuation at their sites.
+  - **Door opener** (the doors they're given): opens them, or unlocks them for a set time. Nothing else.
 
   Door operators and openers get either *all doors at a site* (including doors added later) or
-  single doors, and never see other sites.
+  single doors, and never see other sites. Only site admins and admins can keep a door unlocked
+  until someone sets it back.
 - **Sign in with Microsoft** (work accounts), or with a password.
 - **History.** Every change is recorded: who, when, and what changed (before → after), in plain
   English. Filter by person, site, door, type of change or date, and download it as a spreadsheet.

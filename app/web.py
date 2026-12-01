@@ -11,7 +11,7 @@ from sqlmodel import Session, func, select
 
 from . import audit, calendars, config, engine, unifi
 from .auth import (AdminRequired, LoginRequired, allowed_door_ids, can_manage_person, current_user,
-                   fully_managed, hash_password, login_user, managed_site_ids, person_site_ids, safe_next,
+                   fully_managed, hash_password, login_user, managed_site_ids, person_site_ids, safe_next, site_duty_ids,
                    verify_password, visible_site_ids)
 from .db import get_session, session_scope
 from .models import (AuditLog, Building, CalendarFeed, CalendarRule, Door, DoorState, Schedule,
@@ -112,12 +112,14 @@ def render(request: Request, name: str, user: Optional[User], **ctx) -> HTMLResp
             mine = visible_site_ids(s, user)
             sites = {k: v for k, v in sites.items() if k in mine}
         managed_ids = managed_site_ids(s, user) if user else set()
+        em_ids = site_duty_ids(s, user) if user else set()
         nav_pending = 0
         if user and user.is_manager:
             nav_pending = len(s.exec(select(Schedule.id).where(Schedule.status == "pending")).all())
     demo = config.DRY_RUN or any(x.is_demo for x in sites.values())
     ctx.setdefault("emergencies", [x for x in sites.values() if x.emergency])
     ctx.setdefault("managed_ids", managed_ids)
+    ctx.setdefault("em_ids", em_ids)
     ctx.setdefault("nav_pending", nav_pending)
     ctx.setdefault("sites", sites)
     ctx.setdefault("nav_sites", sites)
@@ -513,9 +515,9 @@ def dashboard(request: Request, user: User = Depends(require_user), session: Ses
         "events": sum(1 for r in agenda_today if not r["past"]),
         "open": len(standing_open),
     }
-    managed = managed_site_ids(session, user)
+    em_here = site_duty_ids(session, user)  # door operators and up, at their sites
     em_sites = [x for x in session.exec(select(Site).order_by(Site.name)).all()
-                if x.id in managed and (site_id is None or x.id == site_id)]
+                if x.id in em_here and (site_id is None or x.id == site_id)]
     overview = site_overview(doors, sites, right_now, standing_open) if site_id is None else None
     if overview and len(overview) < 2:
         overview = None  # one site: the door list says it better
@@ -670,7 +672,11 @@ def quick_unlock(request: Request, bg: BackgroundTasks, door_ids: list[str] = Fo
 
 
 def _hold_doors(request: Request, bg: BackgroundTasks, session: Session, user: User, door_ids: list[str], next: str):
-    """Keep doors unlocked until someone sets them back (Lock now / Set back to normal)."""
+    """Keep doors unlocked until someone sets them back (Lock now / Set back to normal). Site admins and admins only."""
+    if not user.is_manager:
+        flash(request, "Only site admins and admins can keep a door unlocked until it's set back. "
+                       "Unlock it for a set time instead.", "error")
+        return redirect(safe_next(next))
     for site_id, ids in group_by_site(session, door_ids).items():
         tz = engine.site_tz(session.get(Site, site_id))
         sched = Schedule(label=f"Kept unlocked by {user.display}", kind="override", action="unlock", event_type="other",
@@ -1192,9 +1198,9 @@ def doors_page(request: Request, user: User = Depends(require_user), session: Se
         "error": sum(1 for d in usable if state[d.id] == "error"),
         "open": sum(1 for d in usable if d.position_status == "open"),
     }
-    managed = managed_site_ids(session, user)
+    em_here = site_duty_ids(session, user)  # door operators and up, at their sites
     em_sites = [x for x in session.exec(select(Site).order_by(Site.name)).all()
-                if x.id in managed and (site_id is None or x.id == site_id)]
+                if x.id in em_here and (site_id is None or x.id == site_id)]
     from .unifiwatch import patterns_for
     return render(request, "doors.html", user, doors=doors, status=status, state=state, em_sites=em_sites,
                   unifi_sched=patterns_for(session, doors),
@@ -1252,7 +1258,7 @@ def door_page(request: Request, door_id: str, user: User = Depends(require_user)
     return render(request, "door.html", user, door=door, site=site, days=days, rows=rows,
                   openings=recent_for_door(session, door), unifi=unifi_status(session, door),
                   cams=cams, cam_error=cam_error, protect_on=protect.enabled(site),
-                  can_history=user.is_admin,
+                  can_history=user.is_manager and door.site_id in managed_site_ids(session, user),
                   history=audit.for_door(session, door.id), audit_mod=audit,
                   status=door_status(session, [door]).get(door.id, {}))
 
@@ -1401,11 +1407,11 @@ def set_emergency(session: Session, user: User, site: Site, mode: str) -> str:
 
 @router.post("/sites/{site_id}/emergency")
 def site_emergency(request: Request, site_id: int, bg: BackgroundTasks, mode: str = Form(...), next: str = Form("/"),
-                   user: User = Depends(require_manager), session: Session = Depends(get_session)):
+                   user: User = Depends(require_scheduler), session: Session = Depends(get_session)):
     """Lockdown (every door held locked), evacuation (every door held unlocked) or back to normal."""
     site = session.get(Site, site_id)
-    if not site or site_id not in managed_site_ids(session, user) or mode not in {"lockdown", "evacuation", "normal"}:
-        flash(request, "Only admins and site admins can do that.", "error")
+    if not site or site_id not in site_duty_ids(session, user) or mode not in {"lockdown", "evacuation", "normal"}:
+        flash(request, "Only door operators and admins at that site can do that.", "error")
         return redirect(safe_next(next))
     was = site.emergency
     err = set_emergency(session, user, site, mode)
@@ -1423,11 +1429,11 @@ def site_emergency(request: Request, site_id: int, bg: BackgroundTasks, mode: st
 
 @router.post("/emergency")
 def emergency_many(request: Request, bg: BackgroundTasks, mode: str = Form(""), site_ids: list[int] = Form([]),
-                   confirm: str = Form(""), next: str = Form("/"), user: User = Depends(require_manager),
+                   confirm: str = Form(""), next: str = Form("/"), user: User = Depends(require_scheduler),
                    session: Session = Depends(get_session)):
     """The Emergency steps: lockdown or evacuation at the sites picked, after the last step is confirmed."""
-    managed = managed_site_ids(session, user)
-    picked = [x for x in (session.get(Site, i) for i in dict.fromkeys(site_ids)) if x and x.id in managed]
+    mine = site_duty_ids(session, user)
+    picked = [x for x in (session.get(Site, i) for i in dict.fromkeys(site_ids)) if x and x.id in mine]
     if mode not in {"lockdown", "evacuation"} or confirm != mode or not picked:
         flash(request, "Nothing was started. Pick the sites and what should happen, then confirm on the last step.", "error")
         return redirect(safe_next(next))

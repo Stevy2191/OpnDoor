@@ -24,11 +24,11 @@
     <legend>Role</legend>
     <div class="choices">
       <label class="choice"><input type="radio" name="role" value="opener" {% if target and target.role == 'opener' %}checked{% endif %}>
-        <span><strong>Door opener</strong><small>Opens and unlocks their doors. Can't make or change schedules.</small></span></label>
+        <span><strong>Door opener</strong><small>Opens their doors, or unlocks them for a set time. Can't make schedules or holidays.</small></span></label>
       <label class="choice"><input type="radio" name="role" value="operator" {% if not target or target.role == 'operator' %}checked{% endif %}>
-        <span><strong>Door operator</strong><small>Opens and unlocks their doors, and makes schedules for them.</small></span></label>
+        <span><strong>Door operator</strong><small>Opens and unlocks their doors, makes schedules, visitor passes and holidays for them, and can start or end a lockdown or evacuation at their sites.</small></span></label>
       <label class="choice"><input type="radio" name="role" value="site_admin" {% if target and target.role == 'site_admin' %}checked{% endif %}>
-        <span><strong>Site admin</strong><small>Everything for the sites you pick below: all their doors and schedules, holidays, calendars and the Emergency button, plus their own alerts, reports and screens. Can't add people, change sites, or see devices, settings or history.</small></span></label>
+        <span><strong>Site admin</strong><small>Everything for the sites you pick below: all their doors, schedules, holidays, calendars, buildings and floor plans, keeping doors unlocked until set back, and the Emergency button. Sees those sites' history and devices (can't change them), plus their own alerts, reports and screens. Can't add people or change sites or settings.</small></span></label>
       <label class="choice"><input type="radio" name="role" value="admin" {% if target and target.role == 'admin' %}checked{% endif %}>
         <span><strong>Admin</strong><small>Everything, at every site: people, sites, devices, settings and history.</small></span></label>
     </div>

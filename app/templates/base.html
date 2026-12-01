@@ -76,7 +76,7 @@
     <a href="/door-activity" class="{{ 'on' if p.startswith('/door-activity') }}">{{ icon('pulse') }}Activity</a>
     {% if user.schedules %}<a href="/schedules" class="{{ 'on' if p.startswith('/schedules') or p == '/day' }}">{{ icon('list') }}Schedules</a>{% endif %}
     {% if user.schedules %}<a href="/visitors" class="{{ 'on' if p.startswith('/visitors') }}">{{ icon('badge') }}Visitors</a>{% endif %}
-    {% if user.is_manager %}<a href="/holidays" class="{{ 'on' if p.startswith('/holidays') }}">{{ icon('star') }}Holidays</a>{% endif %}
+    {% if user.schedules %}<a href="/holidays" class="{{ 'on' if p.startswith('/holidays') }}">{{ icon('star') }}Holidays</a>{% endif %}
     {% if user.is_manager %}<a href="/calendars" class="{{ 'on' if p.startswith('/calendars') }}">{{ icon('cal') }}Calendars{% if nav_pending %}<span class="navbadge">{{ nav_pending }} to approve</span>{% endif %}</a>{% endif %}
   </nav>
   {% if user.is_manager %}
@@ -86,10 +86,10 @@
     <a href="/sites" class="{{ 'on' if p.startswith('/sites') }}">{{ icon('site') }}Sites</a>{% endif %}
     <a href="/alerts" class="{{ 'on' if p.startswith('/alerts') }}">{{ icon('bell') }}Alerts</a>
     <a href="/reports" class="{{ 'on' if p.startswith('/reports') }}">{{ icon('report') }}Reports</a>
-    {% if user.is_admin %}<a href="/devices" class="{{ 'on' if p.startswith('/devices') }}">{{ icon('chip') }}Devices</a>{% endif %}
+    <a href="/devices" class="{{ 'on' if p.startswith('/devices') }}">{{ icon('chip') }}Devices</a>
     <a href="/screens" class="{{ 'on' if p.startswith('/screens') }}">{{ icon('screen') }}Screens</a>
-    {% if user.is_admin %}<a href="/settings" class="{{ 'on' if p.startswith('/settings') }}">{{ icon('gear') }}Settings</a>
-    <a href="/history" class="{{ 'on' if p.startswith('/history') }}">{{ icon('history') }}History</a>{% endif %}
+    {% if user.is_admin %}<a href="/settings" class="{{ 'on' if p.startswith('/settings') }}">{{ icon('gear') }}Settings</a>{% endif %}
+    <a href="/history" class="{{ 'on' if p.startswith('/history') }}">{{ icon('history') }}History</a>
   </nav>
   {% endif %}
 
@@ -112,7 +112,7 @@
 <div class="ebanner {{ 'evac' if e.emergency == 'evacuation' else '' }}" role="status">
   <strong>{{ 'Lockdown' if e.emergency == 'lockdown' else 'Evacuation' }} is on at {{ e.name }}.</strong>
   <span class="etext">{{ 'Every door is held locked.' if e.emergency == 'lockdown' else 'Every door is held unlocked.' }}{% if e.emergency_by %} Started by {{ e.emergency_by }}{% if e.emergency_at %} at {{ (e.emergency_at|local)|time }}{% endif %}.{% endif %}</span>
-  {% if e.id in managed_ids %}<form method="post" action="/sites/{{ e.id }}/emergency" onsubmit="return confirm('End {{ e.emergency }} at {{ e.name|e }}? Doors go back to their schedules.')">
+  {% if e.id in em_ids %}<form method="post" action="/sites/{{ e.id }}/emergency" onsubmit="return confirm('End {{ e.emergency }} at {{ e.name|e }}? Doors go back to their schedules.')">
     <input type="hidden" name="mode" value="normal"><input type="hidden" name="next" value="{{ request.url.path }}">
     <button>End {{ e.emergency }}</button></form>{% endif %}
 </div>

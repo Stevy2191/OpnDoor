@@ -11,7 +11,7 @@ from .db import get_session
 from .models import Door, Site, User
 from fastapi.responses import JSONResponse
 
-from .web import render, require_admin
+from .web import render, require_admin, require_manager
 
 router = APIRouter()
 
@@ -103,7 +103,7 @@ def devices_raw(site: int, what: str = "devices", user: User = Depends(require_a
 
 
 @router.get("/devices")
-def devices_page(request: Request, refresh: int = 0, user: User = Depends(require_admin),
+def devices_page(request: Request, refresh: int = 0, user: User = Depends(require_manager),
                  session: Session = Depends(get_session)):
     ids = managed_site_ids(session, user)
     sites = [x for x in session.exec(select(Site).where(Site.enabled == True).order_by(Site.name)).all()  # noqa: E712

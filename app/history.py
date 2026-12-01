@@ -14,7 +14,7 @@ from .auth import can_manage_person, managed_site_ids
 from .db import get_session
 from .models import AuditLog, Door, Site, User
 from .schedules import to_local
-from .web import render, require_admin
+from .web import render, require_manager
 
 router = APIRouter()
 PAGE = 100
@@ -59,7 +59,7 @@ def old_activity():
 
 
 @router.get("/history")
-def history(request: Request, user: User = Depends(require_admin), session: Session = Depends(get_session)):
+def history(request: Request, user: User = Depends(require_manager), session: Session = Depends(get_session)):
     params = dict(request.query_params)
     page = max(0, int(params.get("page", "0") or 0)) if str(params.get("page", "0")).isdigit() else 0
     rows = session.exec(_filtered(session, params, user).offset(page * PAGE).limit(PAGE + 1)).all()
@@ -77,7 +77,7 @@ def history(request: Request, user: User = Depends(require_admin), session: Sess
 
 
 @router.get("/history.csv")
-def history_csv(request: Request, user: User = Depends(require_admin), session: Session = Depends(get_session)):
+def history_csv(request: Request, user: User = Depends(require_manager), session: Session = Depends(get_session)):
     rows = session.exec(_filtered(session, dict(request.query_params), user).limit(50_000)).all()
     buf = io.StringIO()
     w = csv.writer(buf)

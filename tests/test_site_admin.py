@@ -38,20 +38,20 @@ def world(client):
 def test_site_admin_sees_only_their_site(world):
     c = world
     assert "2:demo-front" in c.get("/doors").text and "1:demo-front" not in c.get("/doors").text
-    for path in ["/calendars", "/holidays", "/alerts", "/reports", "/screens"]:
+    for path in ["/calendars", "/holidays", "/alerts", "/reports", "/screens", "/history", "/devices"]:
         assert c.get(path).status_code == 200, path
     nav = c.get("/").text
     assert "Site admin" in nav
-    for link in ['href="/alerts"', 'href="/reports"', 'href="/screens"', 'href="/holidays"', 'href="/calendars"']:
+    for link in ['href="/alerts"', 'href="/reports"', 'href="/screens"', 'href="/holidays"', 'href="/calendars"',
+                 'href="/history"', 'href="/devices"']:
         assert link in nav, link
-    for link in ['href="/users"', 'href="/sites"', 'href="/devices"', 'href="/settings"', 'href="/history"']:
+    for link in ['href="/users"', 'href="/sites"', 'href="/settings"']:
         assert link not in nav, link
 
 
 def test_site_admin_cannot_manage_people_sites_devices_or_history(world):
     c = world
-    for path in ["/users", "/users/new", "/users/3", "/unifi-people", "/sites", "/devices",
-                 "/history", "/history.csv", "/settings"]:
+    for path in ["/users", "/users/new", "/users/3", "/unifi-people", "/sites", "/settings", "/devices/raw?site=2"]:
         assert c.get(path, follow_redirects=False).status_code == 403, path
     assert add(c, "Sneaky", "sneaky@example.com", role="operator", site_ids=["2"]).status_code == 403
     assert c.post("/users/3/delete").status_code == 403
@@ -63,12 +63,14 @@ def test_site_admin_cannot_manage_people_sites_devices_or_history(world):
     # the Emergency button for their site still works
     r = c.post("/emergency", data={"mode": "lockdown", "site_ids": ["2"], "confirm": "lockdown"}, follow_redirects=True)
     assert r.status_code == 200
-    # reports: no change history, people or devices
+    # reports: their sites' history and devices, but not the list of everyone in OpnDoor
     kinds = c.get("/reports/new").text
-    assert "Door activity" in kinds and "Change history" not in kinds and "People and roles" not in kinds
-    assert c.get("/reports/download/changes", follow_redirects=False).status_code in (302, 303)
-    form = c.get("/reports/new/summary").text
-    assert 'value="changes"' not in form and 'value="devices"' not in form and 'value="activity"' in form
+    assert "Change history" in kinds and "Devices" in kinds and "People and roles" not in kinds
+    assert c.get("/reports/download/people", follow_redirects=False).status_code in (302, 303)
+    # history: only their site, read-only
+    hist = c.get("/history").text
+    assert "Nora North" in hist or "North" in hist
+    assert "Dan Demo" not in hist  # added for the other site only
 
 
 def test_site_admin_alerts_are_their_own(world):
@@ -183,3 +185,52 @@ def test_real_install_without_console_has_no_demo_site(client, monkeypatch):
     assert "Demo mode" not in r.text
     home = client.get("/").text
     assert "Connect a console" in home and "Fellowship Hall" not in home
+
+
+def test_door_operator_holidays_and_keep_unlocked(world):
+    from sqlmodel import select
+    from app.db import session_scope
+    from app.models import Holiday
+    c = world
+    login(c, "ada@example.com")
+    c.post("/holidays", data={"name": "Admin's closure", "start": "2030-07-03", "mode": "allday", "site": "2"})
+    # Nora has all doors at North (site 2)
+    login(c, "nora@example.com")
+    nav = c.get("/").text
+    assert 'href="/holidays"' in nav and 'href="/history"' not in nav and 'href="/devices"' not in nav
+    r = c.post("/holidays", data={"name": "North closed", "start": "2030-07-04", "mode": "allday", "site": "2"},
+               follow_redirects=True)
+    assert "Added North closed" in r.text
+    page = c.get("/holidays").text
+    assert "Holidays from UniFi Access" not in page
+    with session_scope() as s:
+        mine = s.exec(select(Holiday).where(Holiday.name == "North closed")).one().id
+        admins = s.exec(select(Holiday).where(Holiday.name == "Admin's closure")).one().id
+    assert f"/holidays/{mine}/edit" in page and f"/holidays/{admins}/edit" not in page  # only their own
+    assert "isn" in c.get(f"/holidays/{admins}/edit", follow_redirects=True).text
+    # not at other sites
+    r = c.post("/holidays", data={"name": "Elsewhere", "start": "2030-07-05", "mode": "allday", "site": "1"},
+               follow_redirects=True)
+    assert "sites you look after" in r.text
+    # Keep unlocked until set back: site admins and up only
+    door = c.get("/doors/2:demo-front").text
+    assert 'value="hold"' not in door
+    r = c.post("/quick-unlock", data={"door_ids": ["2:demo-front"], "mode": "hold"}, follow_redirects=True)
+    assert "Only site admins and admins can keep a door unlocked" in r.text
+    # Bo has one door at each site: holidays only for that door, not the whole site
+    login(c, "bo@example.com")
+    r = c.post("/holidays", data={"name": "Whole site", "start": "2030-07-06", "mode": "allday", "site": "2"},
+               follow_redirects=True)
+    assert "You only have some doors at North Campus" in r.text
+    r = c.post("/holidays", data={"name": "Just my door", "start": "2030-07-06", "mode": "allday", "sites": ["2"],
+                                  "where": "1", "scope_2": "some", "doors": ["2:demo-side"]}, follow_redirects=True)
+    assert "Added Just my door" in r.text
+    with session_scope() as s:
+        assert s.exec(select(Holiday).where(Holiday.name == "Just my door")).one().door_ids == "2:demo-side"
+
+
+def test_site_admin_keeps_doors_unlocked(world):
+    c = world  # signed in as Sid, site admin for North
+    assert 'value="hold"' in c.get("/doors/2:demo-front").text
+    r = c.post("/quick-unlock", data={"door_ids": ["2:demo-front"], "mode": "hold"}, follow_redirects=True)
+    assert "Only site admins" not in r.text

@@ -26,7 +26,7 @@ SECTIONS = {
     "changes": ("Changes", "Schedules, people and settings that changed, and who changed them."),
     "upcoming": ("Coming up", "Events and closures in the next 7 days."),
 }
-ADMIN_SECTIONS = {"devices", "changes"}  # devices and change history: admins only
+ADMIN_SECTIONS: set = set()  # nothing admin-only in email summaries (each covers only its maker's sites)
 FREQ = {"daily": "Daily", "weekly": "Weekly", "monthly": "Monthly"}
 
 

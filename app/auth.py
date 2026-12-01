@@ -93,6 +93,25 @@ def managed_site_ids(session: Session, user: User) -> set[int]:
     return set()
 
 
+def site_duty_ids(session: Session, user: User) -> set[int]:
+    """Sites where someone does site things (holidays, Emergency): admins every site, site admins the sites
+    they run, door operators the sites they have doors at. Door openers none."""
+    if user.is_admin or user.is_site_admin:
+        return managed_site_ids(session, user)
+    if user.can_schedule:
+        return visible_site_ids(session, user)
+    return set()
+
+
+def whole_site_ids(session: Session, user: User) -> set[int]:
+    """Sites where someone has every door (admins, site admins, or a whole-site grant)."""
+    if user.is_admin or user.is_site_admin:
+        return managed_site_ids(session, user)
+    if user.follows_unifi:
+        return set()
+    return set(session.exec(select(UserSite.site_id).where(UserSite.user_id == user.id)).all())
+
+
 def person_site_ids(session: Session, person: User) -> set[int]:
     """Every site a person has any access at."""
     return visible_site_ids(session, person) if not person.is_admin else set()

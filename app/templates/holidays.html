@@ -51,13 +51,13 @@
   </section>
 </div>
 
-<section class="card">
+{% if user.is_manager %}<section class="card">
   <div class="cardhead">
     <div><h2>Holidays from UniFi Access</h2>
       <p class="muted small" style="margin:.2rem 0 0">Already set up holidays on the console? Bring them over so both agree.</p></div>
     <a class="button" href="/holidays/unifi">See UniFi's holidays</a>
   </div>
-</section>
+</section>{% endif %}
 
 <section class="card">
   <div class="head" style="margin-bottom:.4rem">

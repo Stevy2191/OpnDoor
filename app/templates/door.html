@@ -17,7 +17,7 @@
     {% if status.mode == 'unlock' %}
     <form method="post" action="/doors/{{ door.id|urlencode }}/lock-now"><input type="hidden" name="next" value="/doors/{{ door.id|urlencode }}">
       <button {{ 'disabled' if site.emergency }}>{{ 'Set back to normal' if status.held else 'Lock now' }}</button></form>
-    {% else %}
+    {% elif user.is_manager %}
     <form method="post" action="/quick-unlock" onsubmit="return confirm('Keep {{ door.name|e }} unlocked until someone sets it back to normal?')"><input type="hidden" name="door_ids" value="{{ door.id }}">
       <input type="hidden" name="next" value="/doors/{{ door.id|urlencode }}">
       <button name="mode" value="hold" {{ 'disabled' if site.emergency }} title="Stays unlocked until someone presses Set back to normal">Keep unlocked</button></form>
